@@ -14,24 +14,6 @@ const CONFIG = {
 };
 
 // ---------------------------------------------------------------
-// Re-usable canvas (prevents GC pressure)
-// ---------------------------------------------------------------
-let canvas: HTMLCanvasElement | null = null;
-let ctx: CanvasRenderingContext2D | null = null;
-
-function getCanvas(width: number, height: number) {
-  if (!canvas) {
-    canvas = document.createElement('canvas');
-    ctx = canvas.getContext('2d', { alpha: false })!;
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-  }
-  canvas.width = width;
-  canvas.height = height;
-  return { canvas, ctx: ctx! };
-}
-
-// ---------------------------------------------------------------
 // Helper: original page size in PDF points
 // ---------------------------------------------------------------
 function originalSize(page: any) {
@@ -39,25 +21,37 @@ function originalSize(page: any) {
   return { width: vp.width, height: vp.height };
 }
 
-// ---------------------------------------------------------------
-// Core – render a single page → PNG Uint8Array + original size
-// ---------------------------------------------------------------
+function createCanvas(width: number, height: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { alpha: false })!;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  return { canvas, ctx };
+}
+
 async function renderPage(page: any, scale: number) {
   const viewport = page.getViewport({ scale });
-  const { ctx } = getCanvas(viewport.width, viewport.height);
+  const { canvas, ctx } = createCanvas(viewport.width, viewport.height);
 
-  await page.render({ canvasContext: ctx, viewport }).promise;
+  const renderTask = page.render({
+    canvasContext: ctx,
+    viewport,
+  });
 
-  const blob = await new Promise<Blob>(
-    (res) => canvas!.toBlob((b) => res(b!), 'image/png', 1.0) // lossless
+  await renderTask.promise; // ← This MUST resolve before next render
+
+  const blob = await new Promise<Blob>((resolve) =>
+    canvas.toBlob((b) => resolve(b!), 'image/png', 1.0)
   );
-  const arrayBuffer = await blob.arrayBuffer();
 
   return {
-    pngBytes: new Uint8Array(arrayBuffer),
+    pngBytes: new Uint8Array(await blob.arrayBuffer()),
     originalSize: originalSize(page),
   };
 }
+
 
 // ---------------------------------------------------------------
 // Main flattening routine (browser only)

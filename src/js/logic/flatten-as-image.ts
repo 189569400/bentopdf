@@ -12,6 +12,7 @@ const CONFIG = {
   chunkSize: 3, // pages rendered in one animation frame
   maxParallel: 2, // how many pages render at the same time
 };
+const yieldToUI = () => new Promise((r) => setTimeout(r, 0));
 
 // ---------------------------------------------------------------
 // Helper: original page size in PDF points
@@ -52,7 +53,6 @@ async function renderPage(page: any, scale: number) {
   };
 }
 
-
 // ---------------------------------------------------------------
 // Main flattening routine (browser only)
 // ---------------------------------------------------------------
@@ -62,6 +62,8 @@ export async function flattenAsImage(
   filename?: string
 ) {
   showLoader('Loading PDF for flattening as images…');
+  await yieldToUI();
+
   try {
     const name =
       filename || state.files[0].name.replace(/\.[^.]+$/, '') + '_flat.pdf';
@@ -76,6 +78,8 @@ export async function flattenAsImage(
       pdf.getPage(i + 1)
     );
     const pages = await Promise.all(pagePromises);
+    showLoader('Pages pre-fetched, flattening as images…');
+    await yieldToUI();
 
     // ---- 3. Create destination PDF -----------------------------------------
     const pdfDoc = await PDFDocument.create();
@@ -102,13 +106,19 @@ export async function flattenAsImage(
       showLoader(
         `Flattening… ${progress}% (${startIdx + chunk.length}/${total})`
       );
-
-      // let the browser breathe
-      await new Promise(requestAnimationFrame);
+      await yieldToUI();
     }
+    showLoader('Embedding Images to new PDF');
+    await yieldToUI();
 
     // ---- 5. Embed images into the new PDF ----------------------------------
-    for (const { pngBytes, originalSize } of results) {
+    for (let i = 0; i < results.length; i++) {
+      showLoader(
+        `Embedding flatten Image to PDF… (${i + 1}/${results.length})`
+      );
+      await yieldToUI();
+
+      const { pngBytes, originalSize } = results[i];
       const img = await pdfDoc.embedPng(pngBytes);
       const page = pdfDoc.addPage([originalSize.width, originalSize.height]);
       page.drawImage(img, {

@@ -570,7 +570,7 @@ export async function applyAndSaveSignatures() {
     const flattenAsImageCheck = document.getElementById('flatten-signature-as-image') as HTMLInputElement;
     if (flattenAsImageCheck && flattenAsImageCheck.checked) {
       console.log('flattening as image');
-      await flattenAsImage(newPdfBytes.buffer, signedFilename);
+      await flattenAsImage(null, newPdfBytes.buffer, signedFilename);
       return;
     }
 
